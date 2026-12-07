@@ -3326,6 +3326,7 @@ document.addEventListener('click',function(e){if(!box.classList.contains('on'))r
   function close(restore) {
     if (overlay.hidden) return;
     overlay.hidden = true;
+    quietUntil = Date.now() + 700;
     if (overlay.contains(document.activeElement)) document.activeElement.blur();
     var previous = returnFocus;
     source = null; entries = []; list.replaceChildren(); search.value = '';
@@ -3345,15 +3346,16 @@ document.addEventListener('click',function(e){if(!box.classList.contains('on'))r
         field.value = entry.value;
         close(false);
         if (changed) { emit(field,'input'); emit(field,'change'); }
-        if (field.isConnected) field.focus({preventScroll:true});
       });
       list.appendChild(button);
     });
     if (!list.childElementCount) { var empty = document.createElement('p'); empty.className='sp-empty'; empty.textContent='Keine Einträge'; list.appendChild(empty); }
     list.scrollTop=0;
   }
+  var quietUntil = 0;
   function open(el) {
     if (!eligible(el)) return;
+    if (Date.now() < quietUntil) return;
     close(false); source=el; returnFocus=el;
     var options = el.tagName === 'SELECT' ? el.options : (document.getElementById(el.dataset.serviceList) || {}).options;
     entries=Array.from(options || []).filter(function(o){return !o.hidden}).map(function(o){return {value:o.value,label:o.label || o.textContent || o.value,disabled:o.disabled}});
