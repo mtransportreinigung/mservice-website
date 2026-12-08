@@ -31,8 +31,10 @@ dialog::backdrop{background:#0008}label{display:block;margin:10px 0 4px;color:va
 dialog input,dialog textarea{width:100%}dialog .row{margin-top:14px}
 .wheels{display:flex;justify-content:center;gap:6px;align-items:center;position:relative}
 .wheels::before{content:"";position:absolute;left:0;right:0;top:72px;height:36px;background:#12355b18;border-radius:8px;pointer-events:none}
-.w{height:180px;width:70px;overflow-y:scroll;scroll-snap-type:y mandatory;padding:72px 0;text-align:center;font-size:22px;scrollbar-width:none;mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
-.w div{height:36px;line-height:36px;scroll-snap-align:center}
+.w{height:180px;width:72px;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;touch-action:pan-y;text-align:center;font-size:22px;scrollbar-width:none;-webkit-user-select:none;user-select:none}
+.w::-webkit-scrollbar{display:none}.w div{height:36px;line-height:36px;scroll-snap-align:center;color:#8a97a8}.w div.on{color:var(--t);font-weight:700}.w i{display:block;height:72px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;margin-top:8px}
+.cal button{padding:10px 0;border:0;background:#eef2f6}.cal button.fe{background:#bfe8ce}.cal button.sel{background:var(--n);color:#fff}.cal button.td{box-shadow:inset 0 0 0 2px var(--a)}
 #lock{position:fixed;inset:0;background:var(--n);color:#fff;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #dots{font-size:34px;letter-spacing:10px;height:50px}
 #pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px;margin-top:20px}
@@ -64,7 +66,7 @@ function render(){
  D.forEach((n,i)=>{const s=iso(add(start,i));
   h+=`<section class="day ${s===today?'today':''}"><div class="dh"><span>${n}, ${ch(s).slice(0,5)}${s===today?' (Heute)':''}</span><button data-new="${s}" aria-label="Termin hinzufügen">+</button></div>`;
   ferien(s).forEach(f=>h+=`<div class="f">Ferien${f.text?': '+esc(f.text):''}</div>`);
-  ofDay(s).forEach(t=>{total+=t.dauer;h+=`<div class="e" data-id="${t.id}"><span class="time">${t.start}</span><div><b>${esc(t.name)}</b><small>${dur(t.dauer)}</small><small>${esc([t.adresse,t.tel,t.notiz].filter(Boolean).join(', '))}</small></div></div>`});
+  ofDay(s).forEach(t=>{total+=t.dauer;h+=`<div class="e" data-id="${t.id}"><span class="time">${t.start}</span><div><b>${esc(t.name)}</b><small>${dur(t.dauer)}</small></div></div>`});
   h+='</section>'});
  $('#week').innerHTML=h+`<p style="text-align:center"><b>Woche total: ${dur(total)}</b></p>`;
  $('#title').textContent=ch(iso(start))+' bis '+ch(iso(add(start,6)));
@@ -73,9 +75,14 @@ function open(html){const d=$('#dlg');d.innerHTML=html;if(!d.open)d.showModal();
 const close=()=>$('#dlg').close();
 const field=(id,l,v='',type='text',extra='')=>`<label for="${id}">${l}</label><input id="${id}" type="${type}" value="${esc(v)}" ${extra}>`;
 const buttons=del=>`<div class="row"><button id="x">Schliessen</button>${del?'<button class="d" id="del">Löschen</button>':''}<button class="p" id="ok">Speichern</button></div>`;
-const wheel=(id,n,step=1)=>`<div class="w" id="${id}">${Array.from({length:n/step},(_,i)=>`<div>${p(i*step)}</div>`).join('')}</div>`;
-const setW=(id,i)=>$('#'+id).scrollTop=i*36;
-const getW=(id,step=1)=>Math.round($('#'+id).scrollTop/36)*step;
+const wheel=(id,n,step=1)=>`<div class="w" id="${id}"><i></i>${Array.from({length:n/step},(_,i)=>`<div>${p(i*step)}</div>`).join('')}<i></i></div>`;
+const idx=w=>Math.max(0,Math.min(w.querySelectorAll('div').length-1,Math.round(w.scrollTop/36)));
+function setW(id,i){const w=$('#'+id),items=w.querySelectorAll('div');
+ const mark=()=>{const n=idx(w);items.forEach((e,j)=>e.classList.toggle('on',j===n))};
+ w.onscroll=mark;items.forEach((e,j)=>e.onclick=()=>w.scrollTo({top:j*36,behavior:'smooth'}));w.scrollTop=i*36;mark()}
+const getW=(id,step=1)=>idx($('#'+id))*step;
+function chain(){const f=[...document.querySelectorAll('#dlg input:not([type=date])')];
+ f.forEach((e,i)=>{e.enterKeyHint=f[i+1]?'next':'done';e.onkeydown=k=>{if(k.key==='Enter'){k.preventDefault();f[i+1]?f[i+1].focus():e.blur()}}})}
 function keep(k){const old=db.kunden.find(x=>x.name.toLowerCase()===k.name.toLowerCase());old?Object.assign(old,k):db.kunden.push({id:uid(),...k})}
 
 function termin(id,datum){
@@ -85,9 +92,9 @@ function termin(id,datum){
  <label>Beginn (Uhr : Minuten)</label><div class="wheels">${wheel('sh',24)}<b>:</b>${wheel('sm',60,5)}</div>
  <label>Arbeitszeit (Stunden und Minuten)</label><div class="wheels">${wheel('dh',24)}<span>Std.</span>${wheel('dm',60,5)}<span>Min.</span></div>
  ${field('notiz','Notiz',t.notiz)}${buttons(id)}`);
- const [a,b]=t.start.split(':');setW('sh',+a);setW('sm',Math.round(b/5));setW('dh',Math.floor(t.dauer/60));setW('dm',Math.round(t.dauer%60/5));
+ const [a,b]=t.start.split(':');setW('sh',+a);setW('sm',Math.min(11,Math.round(b/5)));setW('dh',Math.floor(t.dauer/60));setW('dm',Math.round(t.dauer%60/5));
  $('#name').onchange=()=>{const k=db.kunden.find(x=>x.name===$('#name').value);if(k){$('#adresse').value=k.adresse||'';$('#tel').value=k.tel||''}};
- $('#x').onclick=close;
+ chain();$('#x').onclick=close;
  if(id)$('#del').onclick=()=>{if(confirm('Termin löschen?')){db.termine=db.termine.filter(x=>x.id!==id);save();close()}};
  $('#ok').onclick=()=>{const v=i=>$('#'+i).value.trim();if(!v('name')||!v('datum'))return alert('Bitte Kunde und Datum eingeben.');
   if(ferien(v('datum')).length&&!confirm('An diesem Tag sind Ferien. Trotzdem speichern?'))return;
@@ -108,11 +115,27 @@ function kunde(id){
  $('#ok').onclick=()=>{const n={name:$('#name').value.trim(),adresse:$('#adresse').value,tel:$('#tel').value};if(!n.name)return alert('Bitte Namen eingeben.');id?Object.assign(k,n):keep(n);save();kunden()};
 }
 function urlaub(){
- const t=iso(new Date());
- open(`<h1>Ferien</h1>${field('von','Von',t,'date')}${field('bis','Bis',t,'date')}${field('ft','Bemerkung (freiwillig)')}${buttons()}${db.ferien.slice().sort((a,b)=>a.von.localeCompare(b.von)).map(f=>`<div class="row"><span>${ch(f.von)} bis ${ch(f.bis)} ${esc(f.text)}</span><button class="d" style="flex:0" data-f="${f.id}">Löschen</button></div>`).join('')}`);
- $('#x').onclick=close;
- $('#ok').onclick=()=>{const von=$('#von').value,bis=$('#bis').value;if(!von||!bis||bis<von)return alert('Bitte Datum prüfen.');db.ferien.push({id:uid(),von,bis,text:$('#ft').value});start=monday(parse(von));save();close()};
- document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(confirm('Ferien löschen?')){db.ferien=db.ferien.filter(f=>f.id!==b.dataset.f);save();urlaub()}});
+ let view=new Date(add(start,3));view.setDate(1);view.setHours(12);let a='',b='',armed=false;
+ open(`<h1>Ferien</h1><div class="row"><button id="mp">Zurück</button><b id="mt" style="text-align:center"></b><button id="mn">Weiter</button></div><div class="cal" id="cal"></div><p id="info"></p><button class="p" id="ok" style="width:100%">Als Ferien speichern</button><div class="row"><button id="x">Schliessen</button><button class="d" id="del">Ferien löschen</button></div>`);
+ const draw=()=>{const y=view.getFullYear(),m=view.getMonth(),end=b||a;
+  $('#mt').textContent=view.toLocaleDateString('de-CH',{month:'long',year:'numeric'});
+  let h=D.map(d=>`<small>${d.slice(0,2)}</small>`).join('')+'<span></span>'.repeat((view.getDay()+6)%7);
+  for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const s=y+'-'+p(m+1)+'-'+p(i);
+   h+=`<button data-s="${s}" class="${ferien(s).length?'fe':''} ${a&&s>=a&&s<=end?'sel':''} ${s===iso(new Date())?'td':''}">${i}</button>`}
+  $('#cal').innerHTML=h;armed=false;$('#del').textContent='Ferien löschen';
+  $('#info').textContent=a?'Ausgewählt: '+ch(a)+(end!==a?' bis '+ch(end):''):'Ersten und letzten Tag antippen. Grün = Ferien.'};
+ $('#cal').onclick=e=>{const s=e.target.dataset.s;if(!s)return;
+  if(!a||b){a=s;b=''}else if(s<a){b=a;a=s}else b=s;draw()};
+ $('#mp').onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
+ $('#mn').onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
+ const cut=(von,bis)=>{db.ferien=db.ferien.flatMap(f=>{if(f.bis<von||f.von>bis)return[f];const r=[];
+  if(f.von<von)r.push({...f,id:uid(),bis:iso(add(parse(von),-1))});
+  if(f.bis>bis)r.push({...f,id:uid(),von:iso(add(parse(bis),1))});return r})};
+ $('#ok').onclick=()=>{if(!a)return alert('Bitte zuerst Tage auswählen.');const bis=b||a;cut(a,bis);db.ferien.push({id:uid(),von:a,bis,text:''});a=b='';save();draw()};
+ $('#del').onclick=()=>{if(!a)return alert('Bitte zuerst Tage auswählen.');
+  if(!armed){armed=true;$('#del').textContent='Wirklich löschen?';return}
+  cut(a,b||a);a=b='';save();draw()};
+ $('#x').onclick=close;draw();
 }
 async function share(blob,name){
  const f=new File([blob],name,{type:blob.type});
@@ -129,7 +152,10 @@ function pdf(month){
   doc.setDrawColor(200);doc.line(14,yy-4,196,yy-4);
   line(D[(d.getDay()+6)%7]+', '+ch(s),true);
   ferien(s).forEach(f=>line('Ferien '+(f.text||''),true,20));
-  ofDay(s).forEach(t=>{total+=t.dauer;line(t.start+'  '+t.name+' ('+dur(t.dauer)+')  '+[t.adresse,t.tel,t.notiz].filter(Boolean).join(', '),false,20)});
+  ofDay(s).forEach(t=>{total+=t.dauer;if(yy>283){doc.addPage();yy=18}
+   doc.setFont('helvetica','normal');doc.text(t.start,20,yy);const n=doc.splitTextToSize(t.name,105);
+   doc.setFont('helvetica','bold');doc.text(dur(t.dauer),196,yy,{align:'right'});
+   doc.setFont('helvetica','normal');n.forEach(l=>{if(yy>283){doc.addPage();yy=18}doc.text(l,38,yy);yy+=5.5})});
   yy+=2}
  yy+=3;line('Monat total: '+dur(total),true);
  share(doc.output('blob'),'Agenda_'+month+'.pdf');
