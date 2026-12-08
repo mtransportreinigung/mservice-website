@@ -39,6 +39,14 @@ dialog input,dialog textarea{width:100%}dialog .row{margin-top:14px}
 #dots{font-size:34px;letter-spacing:10px;height:50px}
 #pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px;margin-top:20px}
 #pad button{height:76px;border-radius:50%;font-size:28px;border:0;background:#ffffff22;color:#fff}
+dialog.full{width:100%;max-width:600px;height:100dvh;max-height:100dvh;margin:0 auto;border-radius:0;padding:0 16px calc(env(safe-area-inset-bottom) + 40px);background:var(--bg);overflow-x:hidden}
+.bar{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 0 10px}
+dialog input,select{height:48px;width:100%;font-size:17px;display:block}
+input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}
+select{border-radius:10px;border:1px solid #c9d2de;background:#fff;color:var(--t);padding:0 12px}
+details{background:#fff;border:1px solid #c9d2de;border-radius:10px;margin-top:12px}
+summary{display:flex;justify-content:space-between;padding:13px 12px;list-style:none}summary::-webkit-details-marker{display:none}
+.sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.sug button{padding:8px 12px;font-size:15px}
 </style></head><body>
 <div id="lock"><h1>Code eingeben</h1><div id="dots"></div><div id="pad"></div></div>
 <header><h1 id="title"></h1><div class="row"><button id="prev">Zurück</button><button id="now">Heute</button><button id="next">Weiter</button></div></header>
@@ -71,29 +79,41 @@ function render(){
  $('#week').innerHTML=h+`<p style="text-align:center"><b>Woche total: ${dur(total)}</b></p>`;
  $('#title').textContent=ch(iso(start))+' bis '+ch(iso(add(start,6)));
 }
-function open(html){const d=$('#dlg');d.innerHTML=html;if(!d.open)d.showModal();d.scrollTop=0}
+function open(html,full){const d=$('#dlg');d.className=full?'full':'';d.innerHTML='<div tabindex="-1" autofocus></div>'+html;if(!d.open)d.showModal();d.scrollTop=0}
 const close=()=>$('#dlg').close();
 const field=(id,l,v='',type='text',extra='')=>`<label for="${id}">${l}</label><input id="${id}" type="${type}" value="${esc(v)}" ${extra}>`;
 const buttons=del=>`<div class="row"><button id="x">Schliessen</button>${del?'<button class="d" id="del">Löschen</button>':''}<button class="p" id="ok">Speichern</button></div>`;
 const wheel=(id,n,step=1)=>`<div class="w" id="${id}"><i></i>${Array.from({length:n/step},(_,i)=>`<div>${p(i*step)}</div>`).join('')}<i></i></div>`;
 const idx=w=>Math.max(0,Math.min(w.querySelectorAll('div').length-1,Math.round(w.scrollTop/36)));
 function setW(id,i){const w=$('#'+id),items=w.querySelectorAll('div');
- const mark=()=>{const n=idx(w);items.forEach((e,j)=>e.classList.toggle('on',j===n))};
- w.onscroll=mark;items.forEach((e,j)=>e.onclick=()=>w.scrollTo({top:j*36,behavior:'smooth'}));w.scrollTop=i*36;mark()}
-const getW=(id,step=1)=>idx($('#'+id))*step;
+ const mark=()=>{const n=+w.dataset.v;items.forEach((e,j)=>e.classList.toggle('on',j===n))};
+ w.dataset.v=i;w.onscroll=()=>{if(!w.clientHeight)return;w.dataset.v=idx(w);mark();summaries()};items.forEach((e,j)=>e.onclick=()=>w.scrollTo({top:j*36,behavior:'smooth'}));w.scrollTop=i*36;mark()}
+const getW=(id,step=1)=>+$('#'+id).dataset.v*step;
+function summaries(){if(!$('#dm')||!$('#dm').dataset.v)return;$('#v1').textContent=p(getW('sh'))+':'+p(getW('sm',5));$('#v2').textContent=dur(getW('dh')*60+getW('dm',5))}
 function chain(){const f=[...document.querySelectorAll('#dlg input:not([type=date])')];
  f.forEach((e,i)=>{e.enterKeyHint=f[i+1]?'next':'done';e.onkeydown=k=>{if(k.key==='Enter'){k.preventDefault();f[i+1]?f[i+1].focus():e.blur()}}})}
 function keep(k){const old=db.kunden.find(x=>x.name.toLowerCase()===k.name.toLowerCase());old?Object.assign(old,k):db.kunden.push({id:uid(),...k})}
 
 function termin(id,datum){
  const t=db.termine.find(x=>x.id===id)||{datum:datum||iso(new Date()),name:'',adresse:'',tel:'',notiz:'',start:'08:00',dauer:120};
- open(`<h1>${id?'Termin bearbeiten':'Neuer Termin'}</h1>${field('name','Kunde',t.name,'text','list="kl" autocomplete="off"')}<datalist id="kl">${db.kunden.map(k=>`<option value="${esc(k.name)}">`).join('')}</datalist>
- ${field('adresse','Adresse',t.adresse)}${field('tel','Telefon',t.tel,'tel')}${field('datum','Datum',t.datum,'date')}
- <label>Beginn (Uhr : Minuten)</label><div class="wheels">${wheel('sh',24)}<b>:</b>${wheel('sm',60,5)}</div>
- <label>Arbeitszeit (Stunden und Minuten)</label><div class="wheels">${wheel('dh',24)}<span>Std.</span>${wheel('dm',60,5)}<span>Min.</span></div>
- ${field('notiz','Notiz',t.notiz)}${buttons(id)}`);
+ open(`<div class="bar"><button id="x">Abbrechen</button><b>${id?'Termin bearbeiten':'Neuer Termin'}</b><button class="p" id="ok">Speichern</button></div>
+ ${field('name','Kunde',t.name,'text','autocomplete="off" autocorrect="off"')}<div class="sug" id="sug"></div>
+ ${field('datum','Datum',t.datum,'date')}
+ <details id="d1"><summary>Beginn<b id="v1"></b></summary><div class="wheels">${wheel('sh',24)}<b>:</b>${wheel('sm',60,5)}</div></details>
+ <details id="d2"><summary>Arbeitszeit<b id="v2"></b></summary><div class="wheels">${wheel('dh',24)}<span>Std.</span>${wheel('dm',60,5)}<span>Min.</span></div></details>
+ ${field('adresse','Adresse',t.adresse)}${field('tel','Telefon',t.tel,'tel')}${field('notiz','Notiz',t.notiz)}
+ ${id?'<button class="d" id="del" style="width:100%;margin-top:20px">Termin löschen</button>':''}`,true);
  const [a,b]=t.start.split(':');setW('sh',+a);setW('sm',Math.min(11,Math.round(b/5)));setW('dh',Math.floor(t.dauer/60));setW('dm',Math.round(t.dauer%60/5));
- $('#name').onchange=()=>{const k=db.kunden.find(x=>x.name===$('#name').value);if(k){$('#adresse').value=k.adresse||'';$('#tel').value=k.tel||''}};
+ summaries();
+ document.querySelectorAll('#dlg details').forEach(d=>d.ontoggle=()=>{if(!d.open)return;document.activeElement.blur();
+  document.querySelectorAll('#dlg details').forEach(o=>{if(o!==d)o.open=false});
+  d.querySelectorAll('.w').forEach(w=>w.scrollTop=w.dataset.v*36)});
+ const suggest=()=>{const q=$('#name').value.trim().toLowerCase();
+  const list=db.kunden.filter(k=>k.name.toLowerCase().includes(q)&&k.name.toLowerCase()!==q).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,6);
+  $('#sug').innerHTML=list.map(k=>`<button data-c="${k.id}">${esc(k.name)}</button>`).join('')};
+ $('#name').oninput=suggest;suggest();
+ $('#sug').onclick=e=>{const k=db.kunden.find(x=>x.id===e.target.dataset.c);if(!k)return;
+  $('#name').value=k.name;$('#adresse').value=k.adresse||'';$('#tel').value=k.tel||'';$('#sug').innerHTML='';document.activeElement.blur()};
  chain();$('#x').onclick=close;
  if(id)$('#del').onclick=()=>{if(confirm('Termin löschen?')){db.termine=db.termine.filter(x=>x.id!==id);save();close()}};
  $('#ok').onclick=()=>{const v=i=>$('#'+i).value.trim();if(!v('name')||!v('datum'))return alert('Bitte Kunde und Datum eingeben.');
@@ -157,10 +177,23 @@ function pdf(month){
    doc.setFont('helvetica','bold');doc.text(dur(t.dauer),196,yy,{align:'right'});
    doc.setFont('helvetica','normal');n.forEach(l=>{if(yy>283){doc.addPage();yy=18}doc.text(l,38,yy);yy+=5.5})});
   yy+=2}
+ const sums={};db.termine.filter(t=>t.datum.startsWith(month+'-')).forEach(t=>{const k=t.name.trim().toLowerCase();
+  (sums[k]=sums[k]||{name:t.name,n:0,min:0});sums[k].n++;sums[k].min+=t.dauer});
+ const space=()=>{if(yy>280){doc.addPage();yy=18}};
+ if(yy>255){doc.addPage();yy=18}
+ yy+=6;doc.setFontSize(13);line('Stunden pro Kunde',true);doc.setFontSize(10);yy+=2;
+ Object.values(sums).sort((a,b)=>a.name.localeCompare(b.name)).forEach(k=>{space();
+  const n=doc.splitTextToSize(k.name+' ('+k.n+(k.n===1?' Termin)':' Termine)'),130);
+  doc.setFont('helvetica','bold');doc.text(dur(k.min),196,yy,{align:'right'});
+  n.forEach(l=>line(l,false))});
  yy+=3;line('Monat total: '+dur(total),true);
  share(doc.output('blob'),'Agenda_'+month+'.pdf');
 }
-$('#bPdf').onclick=()=>{open(`<h1>PDF Monatsübersicht</h1>${field('mon','Monat',iso(add(start,3)).slice(0,7),'month')}<div class="row"><button id="x">Schliessen</button><button class="p" id="ok">PDF erstellen</button></div>`);$('#x').onclick=close;$('#ok').onclick=()=>$('#mon').value&&pdf($('#mon').value)};
+$('#bPdf').onclick=()=>{const d=add(start,3),y=d.getFullYear();
+ const years=[...new Set([y-1,y,y+1,...db.termine.map(t=>+t.datum.slice(0,4))])].sort();
+ const opt=(v,l,sel)=>`<option value="${v}" ${v===sel?'selected':''}>${l}</option>`;
+ open(`<h1>PDF Monatsübersicht</h1><label for="pm">Monat</label><select id="pm">${Array.from({length:12},(_,i)=>opt(i+1,new Date(2000,i,1).toLocaleDateString('de-CH',{month:'long'}),d.getMonth()+1)).join('')}</select><label for="py">Jahr</label><select id="py">${years.map(v=>opt(v,v,y)).join('')}</select><div class="row"><button id="x">Schliessen</button><button class="p" id="ok">PDF erstellen</button></div>`);
+ $('#x').onclick=close;$('#ok').onclick=()=>pdf($('#py').value+'-'+p($('#pm').value))};
 $('#bBak').onclick=()=>{open(`<h1>Backup</h1><button class="p" id="ex" style="width:100%">Backup speichern (JSON)</button><label for="im">Backup wiederherstellen</label><input id="im" type="file" accept=".json,application/json"><div class="row"><button id="x">Schliessen</button></div>`);
  $('#x').onclick=close;
  $('#ex').onclick=()=>share(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}),'Agenda_Backup_'+iso(new Date())+'.json');
