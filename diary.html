@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="de-CH"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agenda">
+<meta name="theme-color" content="#12355b">
+<link rel="apple-touch-icon" href="diary-icon.png">
+<title>Agenda</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--n:#12355b;--a:#e8a317;--bg:#eef2f6;--c:#fff;--t:#142033;--m:#66758a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px -apple-system,system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--n);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;z-index:2}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}.row>*{flex:1}
+button,input,textarea{font:inherit;border-radius:10px;border:1px solid #c9d2de;padding:10px;background:#fff;color:var(--t);min-width:0}
+button{font-weight:600}.p{background:var(--n);color:#fff;border-color:var(--n)}.d{color:#b3261e}
+h1{font-size:18px;margin:0 0 8px;text-align:center}
+main{padding:10px 10px calc(env(safe-area-inset-bottom) + 90px);max-width:600px;margin:auto}
+.day{background:var(--c);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.today{border:3px solid var(--a);background:#fff8e6}
+.dh{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.dh button{padding:2px 14px;font-size:20px}
+.e{display:flex;gap:10px;border-left:4px solid var(--n);padding:4px 8px;margin-top:8px}
+.e b{display:block}.e small{color:var(--m);display:block}.time{font-weight:700;min-width:48px}
+.f{background:#dcf3e4;color:#175c36;border-radius:8px;padding:6px 10px;margin-top:8px;font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #c9d2de;padding:8px 8px calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:6px}
+nav button{flex:1;font-size:14px;padding:10px 2px}
+dialog{border:0;border-radius:18px;width:min(94vw,440px);max-height:88dvh;padding:16px;color:var(--t)}
+dialog::backdrop{background:#0008}label{display:block;margin:10px 0 4px;color:var(--m);font-size:14px}
+dialog input,dialog textarea{width:100%}dialog .row{margin-top:14px}
+.wheels{display:flex;justify-content:center;gap:6px;align-items:center;position:relative}
+.wheels::before{content:"";position:absolute;left:0;right:0;top:72px;height:36px;background:#12355b18;border-radius:8px;pointer-events:none}
+.w{height:180px;width:70px;overflow-y:scroll;scroll-snap-type:y mandatory;padding:72px 0;text-align:center;font-size:22px;scrollbar-width:none;mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.w div{height:36px;line-height:36px;scroll-snap-align:center}
+#lock{position:fixed;inset:0;background:var(--n);color:#fff;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#dots{font-size:34px;letter-spacing:10px;height:50px}
+#pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px;margin-top:20px}
+#pad button{height:76px;border-radius:50%;font-size:28px;border:0;background:#ffffff22;color:#fff}
+</style></head><body>
+<div id="lock"><h1>Code eingeben</h1><div id="dots"></div><div id="pad"></div></div>
+<header><h1 id="title"></h1><div class="row"><button id="prev">Zurück</button><button id="now">Heute</button><button id="next">Weiter</button></div></header>
+<main id="week"></main>
+<nav><button class="p" id="bNew">Termin</button><button id="bCust">Kunden</button><button id="bFer">Ferien</button><button id="bPdf">PDF</button><button id="bBak">Backup</button></nav>
+<dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s),KEY='agenda-v1',D=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+let db={termine:[],kunden:[],ferien:[]};
+try{db=Object.assign(db,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Speichern nicht möglich.')}render()};
+const p=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+const parse=s=>new Date(s+'T12:00'),ch=s=>s.split('-').reverse().join('.');
+const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const monday=d=>add(d,-((d.getDay()+6)%7));
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const dur=m=>Math.floor(m/60)+' Std. '+p(m%60)+' Min.';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const ofDay=s=>db.termine.filter(t=>t.datum===s).sort((a,b)=>a.start.localeCompare(b.start));
+const ferien=s=>db.ferien.filter(f=>f.von<=s&&s<=f.bis);
+let start=monday(new Date()),shown=iso(new Date());
+
+function render(){
+ let total=0,h='';const today=iso(new Date());
+ D.forEach((n,i)=>{const s=iso(add(start,i));
+  h+=`<section class="day ${s===today?'today':''}"><div class="dh"><span>${n}, ${ch(s).slice(0,5)}${s===today?' (Heute)':''}</span><button data-new="${s}" aria-label="Termin hinzufügen">+</button></div>`;
+  ferien(s).forEach(f=>h+=`<div class="f">Ferien${f.text?': '+esc(f.text):''}</div>`);
+  ofDay(s).forEach(t=>{total+=t.dauer;h+=`<div class="e" data-id="${t.id}"><span class="time">${t.start}</span><div><b>${esc(t.name)}</b><small>${dur(t.dauer)}</small><small>${esc([t.adresse,t.tel,t.notiz].filter(Boolean).join(', '))}</small></div></div>`});
+  h+='</section>'});
+ $('#week').innerHTML=h+`<p style="text-align:center"><b>Woche total: ${dur(total)}</b></p>`;
+ $('#title').textContent=ch(iso(start))+' bis '+ch(iso(add(start,6)));
+}
+function open(html){const d=$('#dlg');d.innerHTML=html;if(!d.open)d.showModal();d.scrollTop=0}
+const close=()=>$('#dlg').close();
+const field=(id,l,v='',type='text',extra='')=>`<label for="${id}">${l}</label><input id="${id}" type="${type}" value="${esc(v)}" ${extra}>`;
+const buttons=del=>`<div class="row"><button id="x">Schliessen</button>${del?'<button class="d" id="del">Löschen</button>':''}<button class="p" id="ok">Speichern</button></div>`;
+const wheel=(id,n,step=1)=>`<div class="w" id="${id}">${Array.from({length:n/step},(_,i)=>`<div>${p(i*step)}</div>`).join('')}</div>`;
+const setW=(id,i)=>$('#'+id).scrollTop=i*36;
+const getW=(id,step=1)=>Math.round($('#'+id).scrollTop/36)*step;
+function keep(k){const old=db.kunden.find(x=>x.name.toLowerCase()===k.name.toLowerCase());old?Object.assign(old,k):db.kunden.push({id:uid(),...k})}
+
+function termin(id,datum){
+ const t=db.termine.find(x=>x.id===id)||{datum:datum||iso(new Date()),name:'',adresse:'',tel:'',notiz:'',start:'08:00',dauer:120};
+ open(`<h1>${id?'Termin bearbeiten':'Neuer Termin'}</h1>${field('name','Kunde',t.name,'text','list="kl" autocomplete="off"')}<datalist id="kl">${db.kunden.map(k=>`<option value="${esc(k.name)}">`).join('')}</datalist>
+ ${field('adresse','Adresse',t.adresse)}${field('tel','Telefon',t.tel,'tel')}${field('datum','Datum',t.datum,'date')}
+ <label>Beginn (Uhr : Minuten)</label><div class="wheels">${wheel('sh',24)}<b>:</b>${wheel('sm',60,5)}</div>
+ <label>Arbeitszeit (Stunden und Minuten)</label><div class="wheels">${wheel('dh',24)}<span>Std.</span>${wheel('dm',60,5)}<span>Min.</span></div>
+ ${field('notiz','Notiz',t.notiz)}${buttons(id)}`);
+ const [a,b]=t.start.split(':');setW('sh',+a);setW('sm',Math.round(b/5));setW('dh',Math.floor(t.dauer/60));setW('dm',Math.round(t.dauer%60/5));
+ $('#name').onchange=()=>{const k=db.kunden.find(x=>x.name===$('#name').value);if(k){$('#adresse').value=k.adresse||'';$('#tel').value=k.tel||''}};
+ $('#x').onclick=close;
+ if(id)$('#del').onclick=()=>{if(confirm('Termin löschen?')){db.termine=db.termine.filter(x=>x.id!==id);save();close()}};
+ $('#ok').onclick=()=>{const v=i=>$('#'+i).value.trim();if(!v('name')||!v('datum'))return alert('Bitte Kunde und Datum eingeben.');
+  if(ferien(v('datum')).length&&!confirm('An diesem Tag sind Ferien. Trotzdem speichern?'))return;
+  const n={id:id||uid(),name:v('name'),adresse:v('adresse'),tel:v('tel'),notiz:v('notiz'),datum:v('datum'),start:p(getW('sh'))+':'+p(getW('sm',5)),dauer:getW('dh')*60+getW('dm',5)};
+  db.termine=db.termine.filter(x=>x.id!==n.id).concat(n);keep({name:n.name,adresse:n.adresse,tel:n.tel});
+  start=monday(parse(n.datum));save();close()};
+}
+function kunden(){
+ open(`<h1>Kunden</h1><button class="p" id="nk" style="width:100%">Neuer Kunde</button>${db.kunden.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(k=>`<div class="e" data-k="${k.id}"><div><b>${esc(k.name)}</b><small>${esc([k.adresse,k.tel].filter(Boolean).join(', '))}</small></div></div>`).join('')||'<p>Noch keine Kunden gespeichert.</p>'}<div class="row"><button id="x">Schliessen</button></div>`);
+ $('#x').onclick=close;$('#nk').onclick=()=>kunde();
+ document.querySelectorAll('[data-k]').forEach(e=>e.onclick=()=>kunde(e.dataset.k));
+}
+function kunde(id){
+ const k=db.kunden.find(x=>x.id===id)||{};
+ open(`<h1>Kunde</h1>${field('name','Name',k.name)}${field('adresse','Adresse',k.adresse)}${field('tel','Telefon',k.tel,'tel')}${buttons(id)}`);
+ $('#x').onclick=kunden;
+ if(id)$('#del').onclick=()=>{if(confirm('Kunde löschen? Termine bleiben erhalten.')){db.kunden=db.kunden.filter(x=>x.id!==id);save();kunden()}};
+ $('#ok').onclick=()=>{const n={name:$('#name').value.trim(),adresse:$('#adresse').value,tel:$('#tel').value};if(!n.name)return alert('Bitte Namen eingeben.');id?Object.assign(k,n):keep(n);save();kunden()};
+}
+function urlaub(){
+ const t=iso(new Date());
+ open(`<h1>Ferien</h1>${field('von','Von',t,'date')}${field('bis','Bis',t,'date')}${field('ft','Bemerkung (freiwillig)')}${buttons()}${db.ferien.slice().sort((a,b)=>a.von.localeCompare(b.von)).map(f=>`<div class="row"><span>${ch(f.von)} bis ${ch(f.bis)} ${esc(f.text)}</span><button class="d" style="flex:0" data-f="${f.id}">Löschen</button></div>`).join('')}`);
+ $('#x').onclick=close;
+ $('#ok').onclick=()=>{const von=$('#von').value,bis=$('#bis').value;if(!von||!bis||bis<von)return alert('Bitte Datum prüfen.');db.ferien.push({id:uid(),von,bis,text:$('#ft').value});start=monday(parse(von));save();close()};
+ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(confirm('Ferien löschen?')){db.ferien=db.ferien.filter(f=>f.id!==b.dataset.f);save();urlaub()}});
+}
+async function share(blob,name){
+ const f=new File([blob],name,{type:blob.type});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+}
+function pdf(month){
+ if(!window.jspdf)return alert('Für PDF wird eine Internetverbindung benötigt.');
+ const doc=new jspdf.jsPDF(),[y,m]=month.split('-').map(Number);let yy=28,total=0;
+ const line=(txt,bold,x=14)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.splitTextToSize(txt,196-x).forEach(l=>{if(yy>283){doc.addPage();yy=18}doc.text(l,x,yy);yy+=5.5})};
+ doc.setFontSize(16);doc.text('Monatsübersicht '+new Date(y,m-1,1).toLocaleDateString('de-CH',{month:'long',year:'numeric'}),14,16);doc.setFontSize(10);
+ for(let i=1;i<=new Date(y,m,0).getDate();i++){const s=month+'-'+p(i),d=parse(s);
+  if(yy>270){doc.addPage();yy=18}
+  doc.setDrawColor(200);doc.line(14,yy-4,196,yy-4);
+  line(D[(d.getDay()+6)%7]+', '+ch(s),true);
+  ferien(s).forEach(f=>line('Ferien '+(f.text||''),true,20));
+  ofDay(s).forEach(t=>{total+=t.dauer;line(t.start+'  '+t.name+' ('+dur(t.dauer)+')  '+[t.adresse,t.tel,t.notiz].filter(Boolean).join(', '),false,20)});
+  yy+=2}
+ yy+=3;line('Monat total: '+dur(total),true);
+ share(doc.output('blob'),'Agenda_'+month+'.pdf');
+}
+$('#bPdf').onclick=()=>{open(`<h1>PDF Monatsübersicht</h1>${field('mon','Monat',iso(add(start,3)).slice(0,7),'month')}<div class="row"><button id="x">Schliessen</button><button class="p" id="ok">PDF erstellen</button></div>`);$('#x').onclick=close;$('#ok').onclick=()=>$('#mon').value&&pdf($('#mon').value)};
+$('#bBak').onclick=()=>{open(`<h1>Backup</h1><button class="p" id="ex" style="width:100%">Backup speichern (JSON)</button><label for="im">Backup wiederherstellen</label><input id="im" type="file" accept=".json,application/json"><div class="row"><button id="x">Schliessen</button></div>`);
+ $('#x').onclick=close;
+ $('#ex').onclick=()=>share(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}),'Agenda_Backup_'+iso(new Date())+'.json');
+ $('#im').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(![j.termine,j.kunden,j.ferien].every(Array.isArray))throw 0;
+  if(confirm('Aktuelle Daten mit dem Backup ersetzen?')){db=j;save();close()}}catch(x){alert('Diese Datei ist kein gültiges Backup.')}};
+};
+$('#bNew').onclick=()=>termin();$('#bCust').onclick=kunden;$('#bFer').onclick=urlaub;
+$('#prev').onclick=()=>{start=add(start,-7);render()};$('#next').onclick=()=>{start=add(start,7);render()};
+$('#now').onclick=()=>{start=monday(new Date());render();$('.today').scrollIntoView({block:'center'})};
+$('#week').onclick=e=>{const n=e.target.closest('[data-new]'),t=e.target.closest('[data-id]');if(n)termin(null,n.dataset.new);else if(t)termin(t.dataset.id)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shown!==iso(new Date())){shown=iso(new Date());render()}});
+let code='';
+['1','2','3','4','5','6','7','8','9','','0','C'].forEach(k=>{const b=document.createElement('button');b.textContent=k;if(!k)b.style.visibility='hidden';
+ b.onclick=()=>{code=k==='C'?'':code+k;$('#dots').textContent='•'.repeat(code.length);
+  if(code.length===4){if(code==='2000')$('#lock').remove();else{code='';$('#dots').textContent='Falsch'}}};$('#pad').append(b)});
+render();
+</script></body></html>
