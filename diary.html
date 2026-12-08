@@ -47,6 +47,7 @@ select{border-radius:10px;border:1px solid #c9d2de;background:#fff;color:var(--t
 details{background:#fff;border:1px solid #c9d2de;border-radius:10px;margin-top:12px}
 summary{display:flex;justify-content:space-between;padding:13px 12px;list-style:none}summary::-webkit-details-marker{display:none}
 .sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.sug button{padding:8px 12px;font-size:15px}
+table{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}td{padding:6px 0;border-bottom:1px solid #e3e8ef}td:last-child{text-align:right}.sum{display:flex;justify-content:space-between;font-weight:700}
 </style></head><body>
 <div id="lock"><h1>Code eingeben</h1><div id="dots"></div><div id="pad"></div></div>
 <header><h1 id="title"></h1><div class="row"><button id="prev">Zurück</button><button id="now">Heute</button><button id="next">Weiter</button></div></header>
@@ -162,38 +163,47 @@ async function share(blob,name){
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 }
+function overview(month){
+ const g={};let total=0;
+ db.termine.filter(t=>t.datum.startsWith(month+'-')).sort((a,b)=>(a.datum+a.start).localeCompare(b.datum+b.start)).forEach(t=>{
+  const k=t.name.trim().toLowerCase();(g[k]=g[k]||{name:t.name,min:0,list:[]});g[k].min+=t.dauer;g[k].list.push(t);total+=t.dauer});
+ const [y,m]=month.split('-').map(Number),days=[];
+ for(let i=1;i<=new Date(y,m,0).getDate();i++){const s=month+'-'+p(i);if(ferien(s).length)days.push(ch(s).slice(0,5))}
+ return{title:new Date(y,m-1,1).toLocaleDateString('de-CH',{month:'long',year:'numeric'}),kunden:Object.values(g).sort((a,b)=>a.name.localeCompare(b.name)),total,days};
+}
+const when=t=>D[(parse(t.datum).getDay()+6)%7].slice(0,2)+', '+ch(t.datum);
+const count=n=>n+(n===1?' Termin':' Termine');
+function preview(month){
+ const o=overview(month);
+ open(`<div class="bar"><button id="x">Schliessen</button><b>${o.title}</b><button class="p" id="sh">Teilen</button></div>
+ ${o.kunden.map(k=>`<section class="day"><div class="dh"><span>${esc(k.name)}</span><span>${count(k.list.length)}</span></div><table>${k.list.map(t=>`<tr><td>${when(t)}</td><td>${t.start}</td><td><b>${dur(t.dauer)}</b></td></tr>`).join('')}</table><div class="sum"><span>Total</span><span>${dur(k.min)}</span></div></section>`).join('')||'<p>Keine Termine in diesem Monat.</p>'}
+ ${o.days.length?`<div class="f">Ferien: ${o.days.join(', ')}</div>`:''}<div class="day sum"><span>Monat total</span><span>${dur(o.total)}</span></div>`,true);
+ $('#x').onclick=close;$('#sh').onclick=()=>pdf(month);
+}
 function pdf(month){
  if(!window.jspdf)return alert('Für PDF wird eine Internetverbindung benötigt.');
- const doc=new jspdf.jsPDF(),[y,m]=month.split('-').map(Number);let yy=28,total=0;
- const line=(txt,bold,x=14)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.splitTextToSize(txt,196-x).forEach(l=>{if(yy>283){doc.addPage();yy=18}doc.text(l,x,yy);yy+=5.5})};
- doc.setFontSize(16);doc.text('Monatsübersicht '+new Date(y,m-1,1).toLocaleDateString('de-CH',{month:'long',year:'numeric'}),14,16);doc.setFontSize(10);
- for(let i=1;i<=new Date(y,m,0).getDate();i++){const s=month+'-'+p(i),d=parse(s);
-  if(yy>270){doc.addPage();yy=18}
-  doc.setDrawColor(200);doc.line(14,yy-4,196,yy-4);
-  line(D[(d.getDay()+6)%7]+', '+ch(s),true);
-  ferien(s).forEach(f=>line('Ferien '+(f.text||''),true,20));
-  ofDay(s).forEach(t=>{total+=t.dauer;if(yy>283){doc.addPage();yy=18}
-   doc.setFont('helvetica','normal');doc.text(t.start,20,yy);const n=doc.splitTextToSize(t.name,105);
-   doc.setFont('helvetica','bold');doc.text(dur(t.dauer),196,yy,{align:'right'});
-   doc.setFont('helvetica','normal');n.forEach(l=>{if(yy>283){doc.addPage();yy=18}doc.text(l,38,yy);yy+=5.5})});
-  yy+=2}
- const sums={};db.termine.filter(t=>t.datum.startsWith(month+'-')).forEach(t=>{const k=t.name.trim().toLowerCase();
-  (sums[k]=sums[k]||{name:t.name,n:0,min:0});sums[k].n++;sums[k].min+=t.dauer});
- const space=()=>{if(yy>280){doc.addPage();yy=18}};
- if(yy>255){doc.addPage();yy=18}
- yy+=6;doc.setFontSize(13);line('Stunden pro Kunde',true);doc.setFontSize(10);yy+=2;
- Object.values(sums).sort((a,b)=>a.name.localeCompare(b.name)).forEach(k=>{space();
-  const n=doc.splitTextToSize(k.name+' ('+k.n+(k.n===1?' Termin)':' Termine)'),130);
-  doc.setFont('helvetica','bold');doc.text(dur(k.min),196,yy,{align:'right'});
-  n.forEach(l=>line(l,false))});
- yy+=3;line('Monat total: '+dur(total),true);
+ const doc=new jspdf.jsPDF(),o=overview(month);let y=28;
+ const space=h=>{if(y+h>285){doc.addPage();y=18}};
+ const row=(a,b,c,bold)=>{doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text(a,18,y);doc.text(b,80,y);doc.setFont('helvetica','bold');doc.text(c,192,y,{align:'right'});y+=6};
+ doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('Monatsübersicht '+o.title,14,16);
+ o.kunden.forEach(k=>{doc.setFont('helvetica','bold');doc.setFontSize(12);
+  const name=doc.splitTextToSize(k.name+' ('+count(k.list.length)+')',174);
+  space(Math.min(name.length*6+k.list.length*6+14,260));
+  doc.setFillColor(230,236,243);doc.rect(14,y-5,182,name.length*6+2,'F');
+  name.forEach(l=>{doc.text(l,18,y);y+=6});y+=2;
+  k.list.forEach(t=>{space(6);row(when(t),t.start,dur(t.dauer))});
+  space(10);doc.line(14,y-3,196,y-3);y+=2;doc.setFont('helvetica','bold');doc.setFontSize(11);
+  doc.text('Total',18,y);doc.text(dur(k.min),192,y,{align:'right'});y+=11});
+ doc.setFontSize(10);doc.setFont('helvetica','normal');
+ if(o.days.length)doc.splitTextToSize('Ferien: '+o.days.join(', '),178).forEach(l=>{space(6);doc.text(l,18,y);y+=6});
+ space(12);y+=5;doc.setFontSize(13);doc.setFont('helvetica','bold');doc.text('Monat total',18,y);doc.text(dur(o.total),192,y,{align:'right'});
  share(doc.output('blob'),'Agenda_'+month+'.pdf');
 }
 $('#bPdf').onclick=()=>{const d=add(start,3),y=d.getFullYear();
  const years=[...new Set([y-1,y,y+1,...db.termine.map(t=>+t.datum.slice(0,4))])].sort();
  const opt=(v,l,sel)=>`<option value="${v}" ${v===sel?'selected':''}>${l}</option>`;
- open(`<h1>PDF Monatsübersicht</h1><label for="pm">Monat</label><select id="pm">${Array.from({length:12},(_,i)=>opt(i+1,new Date(2000,i,1).toLocaleDateString('de-CH',{month:'long'}),d.getMonth()+1)).join('')}</select><label for="py">Jahr</label><select id="py">${years.map(v=>opt(v,v,y)).join('')}</select><div class="row"><button id="x">Schliessen</button><button class="p" id="ok">PDF erstellen</button></div>`);
- $('#x').onclick=close;$('#ok').onclick=()=>pdf($('#py').value+'-'+p($('#pm').value))};
+ open(`<h1>PDF Monatsübersicht</h1><label for="pm">Monat</label><select id="pm">${Array.from({length:12},(_,i)=>opt(i+1,new Date(2000,i,1).toLocaleDateString('de-CH',{month:'long'}),d.getMonth()+1)).join('')}</select><label for="py">Jahr</label><select id="py">${years.map(v=>opt(v,v,y)).join('')}</select><div class="row"><button id="x">Schliessen</button><button class="p" id="ok">PDF öffnen</button></div>`);
+ $('#x').onclick=close;$('#ok').onclick=()=>preview($('#py').value+'-'+p($('#pm').value))};
 $('#bBak').onclick=()=>{open(`<h1>Backup</h1><button class="p" id="ex" style="width:100%">Backup speichern (JSON)</button><label for="im">Backup wiederherstellen</label><input id="im" type="file" accept=".json,application/json"><div class="row"><button id="x">Schliessen</button></div>`);
  $('#x').onclick=close;
  $('#ex').onclick=()=>share(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}),'Agenda_Backup_'+iso(new Date())+'.json');
