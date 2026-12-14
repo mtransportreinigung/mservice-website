@@ -1,8 +1,29 @@
-User-agent: *
+# Klasické vyhledávače
+User-agent: Googlebot
 Allow: /
 
-# Zákaz indexace stránek, které nechcete, aby Google ukazoval ve výsledcích (pokud byste měli např. administraci nebo skryté složky)
-# Disallow: /admin/
+User-agent: Bingbot
+Allow: /
 
-# Odkaz na mapu webu (Sitemap)
+User-agent: Applebot
+Allow: /
+
+# Vyhledávací / živí AI asistenti (aby mohli odkazovat na web)
+User-agent: GoogleOther
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+# Všichni ostatní roboti (včetně trénovacích) jsou zakázáni
+User-agent: *
+Disallow: /
+
+# Sitemap
 Sitemap: https://www.mservice.ch/sitemap.xml
