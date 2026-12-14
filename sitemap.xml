@@ -57,30 +57,6 @@
     <priority>0.6</priority>
   </url>
 
-  <!-- Impressum -->
-  <url>
-    <loc>https://www.mservice.ch/impressum</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>yearly</changefreq>
-    <priority>0.1</priority>
-  </url>
-
-  <!-- Datenschutz -->
-  <url>
-    <loc>https://www.mservice.ch/datenschutz</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>yearly</changefreq>
-    <priority>0.1</priority>
-  </url>
-
-  <!-- AGB -->
-  <url>
-    <loc>https://www.mservice.ch/agb</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.1</priority>
-  </url>
-
   <!-- Reklamation -->
   <url>
     <loc>https://www.mservice.ch/reklamationsformular</loc>
